@@ -24,7 +24,11 @@ class SearchController extends Eloquent
                     ->orWhere('url', 'like', '%' . $search . '%')
                     ->orWhere('notes', 'like', '%' . $search . '%');
             })
-            ->get();
+            ->get()
+            ->each(function (Credential $credential): void {
+                $credential->setAttribute('can_update', auth()->user()->can('update', $credential->group));
+                $credential->setAttribute('can_administer', auth()->user()->can('administer', $credential->group));
+            });
 
         return view('search', ['data' => $credentials]);
     }
