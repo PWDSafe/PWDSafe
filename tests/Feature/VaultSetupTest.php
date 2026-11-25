@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Helpers\Encryption;
+use App\Helpers\LdapAuthentication;
 use App\User;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\Auth;
@@ -300,5 +301,152 @@ class VaultSetupTest extends TestCase
 
         // migration_vault_key_hex must be set so VaultSetup.vue can re-encrypt the existing privkey.
         $this->assertNotNull(session('migration_vault_key_hex'));
+    }
+
+    /**
+     * Create an LDAP user whose vault is not configured and whose private key is still
+     * encrypted with a previous LDAP password.
+     */
+    private function createLdapUserWithPrivkeyFromOldPassword(bool $legacyFormat): User
+    {
+        $enc = app(Encryption::class);
+        User::registerUser('ldap-changed@example.com', 'old-ldap-password');
+        $user = User::where('email', 'ldap-changed@example.com')->first();
+
+        if ($legacyFormat) {
+            [$privkey] = $enc->genNewKeys();
+            $user->privkey = $enc->enc($privkey, 'old-ldap-password');
+            $user->privkey_salt = null;
+        }
+
+        $user->vault_configured = false;
+        $user->uses_login_hash = false;
+        $user->auth_source = 'ldap';
+        $user->save();
+
+        return $user->fresh();
+    }
+
+    private function loginViaLdap(string $email, string $password): \Illuminate\Testing\TestResponse
+    {
+        config(['ldap.enabled' => true]);
+        $this->mock(LdapAuthentication::class)
+            ->shouldReceive('login')
+            ->andReturnTrue();
+
+        $response = $this->postJson('/login', ['email' => $email, 'password' => $password]);
+
+        // The guard caches the user instance loaded during login; reload it on the next
+        // request like a real browser round-trip would.
+        Auth::forgetGuards();
+
+        return $response;
+    }
+
+    /**
+     * Regression: an LDAP user whose legacy-format privkey could not be migrated (LDAP password
+     * changed) must be asked for their previous password instead of being handed a vault key
+     * that cannot decrypt the privkey (which made the client fail with "invalid character").
+     */
+    public function testLdapUserWithLegacyPrivkeyFromOldPasswordMustProvidePreviousPassword(): void
+    {
+        $user = $this->createLdapUserWithPrivkeyFromOldPassword(legacyFormat: true);
+        $legacyPrivkey = $user->privkey;
+
+        $this->loginViaLdap('ldap-changed@example.com', 'new-ldap-password')
+            ->assertOk()
+            ->assertJson(['needs_vault_setup' => true]);
+
+        // Migration could not happen without the old password: privkey stays in legacy format.
+        $this->assertSame($legacyPrivkey, $user->fresh()->privkey);
+        $this->assertNull($user->fresh()->privkey_salt);
+
+        $this->get(route('vault.setup'))
+            ->assertOk()
+            ->assertSee('data-requires-previous-password="1"', false)
+            ->assertSee('data-vault-key-hex=""', false)
+            ->assertSee('data-vault-salt=""', false);
+    }
+
+    public function testLdapUserWithV2PrivkeyFromOldPasswordMustProvidePreviousPassword(): void
+    {
+        $user = $this->createLdapUserWithPrivkeyFromOldPassword(legacyFormat: false);
+
+        $this->loginViaLdap('ldap-changed@example.com', 'new-ldap-password')
+            ->assertOk()
+            ->assertJson(['needs_vault_setup' => true]);
+
+        $this->get(route('vault.setup'))
+            ->assertOk()
+            ->assertSee('data-requires-previous-password="1"', false)
+            ->assertSee('data-vault-key-hex=""', false)
+            ->assertSee('data-vault-salt="' . $user->privkey_salt . '"', false);
+    }
+
+    public function testLdapUserWithUnchangedPasswordGetsMigrationVaultKey(): void
+    {
+        $this->createLdapUserWithPrivkeyFromOldPassword(legacyFormat: true);
+
+        $this->loginViaLdap('ldap-changed@example.com', 'old-ldap-password')
+            ->assertOk()
+            ->assertJson(['needs_vault_setup' => true]);
+
+        $vaultKeyHex = session('migration_vault_key_hex');
+        $this->assertTrue(User::where('email', 'ldap-changed@example.com')->first()->vaultKeyDecryptsPrivkey($vaultKeyHex));
+
+        $this->get(route('vault.setup'))
+            ->assertOk()
+            ->assertSee('data-requires-previous-password=""', false)
+            ->assertSee('data-vault-key-hex="' . $vaultKeyHex . '"', false);
+    }
+
+    public function testUserWithoutPrivkeyDoesNotRequirePreviousPassword(): void
+    {
+        $user = User::createPendingLocalUser('pending-new@example.com', 'temppassword');
+        Auth::loginUsingId($user->id);
+        session()->put('vault_unlocked', true);
+
+        $this->get(route('vault.setup'))
+            ->assertOk()
+            ->assertSee('data-requires-previous-password=""', false);
+    }
+
+    public function testVaultKeyDecryptsPrivkey(): void
+    {
+        $user = $this->createUnconfiguredUser();
+        $correctKeyHex = bin2hex(Encryption::deriveVaultKey('ldappassword', $user->privkey_salt));
+        $wrongKeyHex = bin2hex(Encryption::deriveVaultKey('otherpassword', $user->privkey_salt));
+
+        $this->assertTrue($user->vaultKeyDecryptsPrivkey($correctKeyHex));
+        $this->assertFalse($user->vaultKeyDecryptsPrivkey($wrongKeyHex));
+        $this->assertFalse($user->vaultKeyDecryptsPrivkey(null));
+        $this->assertFalse($user->vaultKeyDecryptsPrivkey('not-hex'));
+        $this->assertFalse($user->vaultKeyDecryptsPrivkey(str_repeat('z', 64)));
+    }
+
+    public function testVaultKeyDecryptsPrivkeyIsFalseForLegacyPrivkey(): void
+    {
+        $user = $this->createLdapUserWithPrivkeyFromOldPassword(legacyFormat: true);
+
+        $this->assertFalse($user->vaultKeyDecryptsPrivkey(str_repeat('a', 64)));
+    }
+
+    public function testResetFromSetupPageClearsPrivkeyAndMigrationKey(): void
+    {
+        $user = $this->createLdapUserWithPrivkeyFromOldPassword(legacyFormat: true);
+        Auth::loginUsingId($user->id);
+        session()->put('migration_vault_key_hex', str_repeat('a', 64));
+
+        $this->postJson('/api/vault/reset')
+            ->assertOk()
+            ->assertJsonPath('redirect', route('vault.setup'));
+
+        $this->assertNull($user->fresh()->privkey);
+        $this->assertNull(session('migration_vault_key_hex'));
+
+        $this->get(route('vault.setup'))
+            ->assertOk()
+            ->assertSee('data-requires-previous-password=""', false)
+            ->assertSee('data-encrypted-privkey=""', false);
     }
 }

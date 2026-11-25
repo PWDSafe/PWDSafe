@@ -14,6 +14,7 @@
             data-pubkey="{{ $pubkey }}"
             data-csrf="{{ csrf_token() }}"
             data-update-login-hash="{{ $updateLoginHash ? '1' : '' }}"
+            data-requires-previous-password="{{ $requiresPreviousPassword ? '1' : '' }}"
         ></div>
     </div>
 @endsection

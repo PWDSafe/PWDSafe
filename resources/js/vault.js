@@ -133,11 +133,11 @@ export async function importVaultKey(hexKey) {
  * @returns {Promise<string>}  PEM-encoded RSA private key
  */
 export async function decryptPrivkey(encryptedB64, vaultKey) {
-    const raw = base64ToBytes(encryptedB64)
-    const iv = raw.slice(0, 12)
-    const ciphertextWithTag = raw.slice(12) // Web Crypto expects tag appended to ciphertext
-
     try {
+        const raw = base64ToBytes(encryptedB64)
+        const iv = raw.slice(0, 12)
+        const ciphertextWithTag = raw.slice(12) // Web Crypto expects tag appended to ciphertext
+
         const decrypted = await crypto.subtle.decrypt(
             { name: 'AES-GCM', iv },
             vaultKey,
@@ -210,6 +210,39 @@ export async function decryptLegacyPrivkey(encrypted, password) {
     )
 
     return new TextDecoder().decode(decrypted)
+}
+
+/**
+ * Decrypt an existing private key with the password it was originally protected with.
+ * Handles both the legacy AES-256-CBC format ('base64:hexIv', no vault salt) and the
+ * v2 AES-256-GCM format (vault key derived from password + vault salt).
+ *
+ * @param {string} encrypted      Stored encrypted private key
+ * @param {string} password       The password the key was encrypted with
+ * @param {string|null} saltHex   Vault salt, or null/empty for legacy-format keys
+ * @returns {Promise<string>}  PEM-encoded RSA private key
+ */
+export async function decryptPrivkeyWithPassword(encrypted, password, saltHex) {
+    if (saltHex) {
+        return decryptPrivkey(
+            encrypted,
+            await deriveVaultKey(password, saltHex),
+        )
+    }
+
+    let privkeyPem
+    try {
+        privkeyPem = await decryptLegacyPrivkey(encrypted, password)
+    } catch {
+        privkeyPem = ''
+    }
+
+    // AES-CBC has no authentication, so a wrong key can occasionally yield valid padding.
+    if (!privkeyPem.startsWith('-----BEGIN')) {
+        throw new Error('Could not decrypt vault. Incorrect password?')
+    }
+
+    return privkeyPem
 }
 
 /** Store the decrypted RSA private key PEM in sessionStorage for the current browser tab. */

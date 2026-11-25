@@ -106,6 +106,23 @@ class User extends Authenticatable
     }
 
     /**
+     * Whether the given hex-encoded vault key decrypts the stored v2 private key.
+     * Always false for legacy-format private keys, which are not encrypted with a vault key.
+     */
+    public function vaultKeyDecryptsPrivkey(?string $vaultKeyHex): bool
+    {
+        if (is_null($this->privkey) || ! $this->isV2Format()) {
+            return false;
+        }
+
+        if (is_null($vaultKeyHex) || strlen($vaultKeyHex) !== 64 || ! ctype_xdigit($vaultKeyHex)) {
+            return false;
+        }
+
+        return strlen(app(Encryption::class)->decV2($this->privkey, hex2bin($vaultKeyHex))) > 0;
+    }
+
+    /**
      * Returns true when the vault is unlocked.
      * For v2 (login_hash) users this is determined by the session flag set on login.
      * For v1 / LDAP users the server-held vault_key is used to verify decryption.

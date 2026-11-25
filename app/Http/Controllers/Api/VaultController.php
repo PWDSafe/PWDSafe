@@ -187,7 +187,7 @@ class VaultController extends Controller
         $user->separate_vault_password = false;
         $user->save();
 
-        session()->forget(['vault_key', 'vault_unlocked', 'password']);
+        session()->forget(['vault_key', 'vault_unlocked', 'password', 'migration_vault_key_hex']);
 
         return response()->json([
             'redirect' => route('vault.setup'),
