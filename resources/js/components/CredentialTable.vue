@@ -56,7 +56,7 @@
                     <td
                         class="max-w-0 px-4 py-3 text-sm text-gray-500 dark:text-gray-400"
                     >
-                        <span class="block truncate">{{
+                        <span class="block truncate font-mono">{{
                             credential.username
                         }}</span>
                     </td>

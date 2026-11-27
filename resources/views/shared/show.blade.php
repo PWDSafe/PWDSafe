@@ -33,21 +33,21 @@
                         <pwdsafe-label>
                             Username
                         </pwdsafe-label>
-                        <pwdsafe-input value='{{ $credential->username }}' readonly></pwdsafe-input>
+                        <pwdsafe-input class="font-mono" value='{{ $credential->username }}' readonly></pwdsafe-input>
                     </div>
                     <div>
                         <pwdsafe-label>
                             Password
                         </pwdsafe-label>
 
-                        <pwdsafe-textarea readonly>{{ $secret }}</pwdsafe-textarea>
+                        <pwdsafe-textarea class="font-mono" readonly>{{ $secret }}</pwdsafe-textarea>
                     </div>
                     <div>
                         <pwdsafe-label>
                             Notes
                         </pwdsafe-label>
 
-                        <pwdsafe-textarea readonly>{{ $credential->notes }}</pwdsafe-textarea>
+                        <pwdsafe-textarea class="font-mono" readonly>{{ $credential->notes }}</pwdsafe-textarea>
                     </div>
                 </div>
             @endif

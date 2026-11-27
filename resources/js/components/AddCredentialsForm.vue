@@ -34,6 +34,7 @@
                         type="text"
                         v-model="user"
                         id="user"
+                        class="font-mono"
                         autocomplete="off"
                         required
                     ></pwdsafe-input>
@@ -69,6 +70,7 @@
                     <TextareaVue
                         v-model="password"
                         id="pass"
+                        class="font-mono"
                         rows="5"
                         required
                         :style="{
@@ -85,6 +87,7 @@
                     <pwdsafe-textarea
                         v-model="notes"
                         id="notes"
+                        class="font-mono"
                         rows="5"
                     ></pwdsafe-textarea>
                 </div>

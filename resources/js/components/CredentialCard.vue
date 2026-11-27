@@ -5,10 +5,10 @@
     >
         <div class="card-body flex-1 p-4">
             <h5 class="text-xl">{{ credential.name }}</h5>
-            <h6 class="mb-2 text-gray-700 dark:text-gray-300">
+            <h6 class="mb-2 font-mono text-gray-700 dark:text-gray-300">
                 {{ credential.username }}
             </h6>
-            <p class="line-clamp-3">{{ credential.notes }}</p>
+            <p class="line-clamp-3 font-mono text-sm">{{ credential.notes }}</p>
         </div>
         <div
             class="card-footer border-t bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-700"
@@ -97,6 +97,7 @@
                                 <pwdsafe-input
                                     name="username"
                                     id="username"
+                                    class="font-mono"
                                     v-model="credentialint.username"
                                 />
                             </div>
@@ -138,7 +139,7 @@
                                         :disabled="!passwordLoaded"
                                         :readonly="!canUpdate"
                                         rows="4"
-                                        class="block w-full rounded-md border border-gray-300 bg-white px-3 py-2 leading-5 transition duration-150 ease-in-out placeholder:text-gray-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500 focus:outline-none disabled:bg-gray-200 sm:text-sm dark:border-gray-700 dark:bg-gray-800 dark:disabled:bg-gray-900"
+                                        class="block w-full rounded-md border border-gray-300 bg-white px-3 py-2 font-mono leading-5 transition duration-150 ease-in-out placeholder:text-gray-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500 focus:outline-none disabled:bg-gray-200 sm:text-sm dark:border-gray-700 dark:bg-gray-800 dark:disabled:bg-gray-900"
                                     ></textarea>
                                     <!-- Copy + toggle buttons -->
                                     <div class="flex shrink-0 flex-col gap-y-1">
@@ -185,6 +186,7 @@
                                 <pwdsafe-textarea
                                     name="notes"
                                     id="notes"
+                                    class="font-mono"
                                     rows="3"
                                     @changed="credentialint.notes = $event"
                                     >{{ credentialint.notes }}</pwdsafe-textarea

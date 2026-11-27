@@ -6,7 +6,7 @@
         <div class='mb-4 bg-gray-700 p-4 rounded'>
             <div class='mb-2'>
                 <span class='block text-xl truncate'>{{ $sharedcredential->name }}</span>
-                <span class="block truncate">{{ $sharedcredential->username }}</span>
+                <span class="block truncate font-mono">{{ $sharedcredential->username }}</span>
             </div>
             <div class='flex justify-between items-center'>
                 <div>
